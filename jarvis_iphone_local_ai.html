@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050910">
+<title>J.A.R.V.I.S. — Personal AI</title>
+<style>
+:root{--cyan:#59e5ff;--bg:#050910;--panel:#0b1522;--muted:#89a1b8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 25%,#10253b,#050910 55%,#02040a);color:#eaf7ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:560px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:2px;color:var(--cyan)}.status{font-size:9px;color:#8fb4c9;border:1px solid #23475c;border-radius:20px;padding:7px}
+h1{text-align:center;font-size:28px;letter-spacing:7px;font-weight:300;margin:26px 0 4px}.sub{text-align:center;color:#8fa9bb;font-size:10px;letter-spacing:3px}
+.core{width:174px;height:174px;margin:27px auto;border-radius:50%;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#0c3049,#071523 52%,#020811 70%);border:1px solid #2c9bc8;box-shadow:0 0 22px #1387c655,inset 0 0 30px #1287c633}
+.core:before,.core:after{content:"";position:absolute;border-radius:50%;border:1px solid #3ecfff66}.core:before{inset:12px;border-top-color:var(--cyan);animation:spin 8s linear infinite}.core:after{inset:26px;border-bottom-color:#168bff;animation:spin 12s linear infinite reverse}.arc{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#b8f6ff,#4bdcff 20%,#1476bb 50%,#071523 70%);box-shadow:0 0 30px #59e5ff99;z-index:1}@keyframes spin{to{transform:rotate(360deg)}}
+.card{background:#091522e8;border:1px solid #1a3b50;border-radius:14px;padding:15px;margin-bottom:11px}.label{font-size:10px;letter-spacing:2px;color:var(--cyan);margin-bottom:10px}
+#reply{font-size:14px;line-height:1.55;white-space:pre-wrap;min-height:40px}.controls{display:flex;gap:9px;margin-top:12px}button{border:1px solid #2c7695;background:#0b2233;color:#dff8ff;border-radius:11px;padding:13px;font-weight:600}#talk{flex:1;background:linear-gradient(135deg,#0b5275,#12314a);border-color:#59e5ff}#stop{width:75px}form{display:flex;gap:8px;margin-top:10px}input{min-width:0;flex:1;background:#07111d;border:1px solid #1d3d51;border-radius:11px;padding:13px;color:#fff;font-size:16px}#send{padding-inline:17px}.small{color:#7b96a9;font-size:10px;line-height:1.5;margin-top:10px}footer{text-align:center;color:#557387;font-size:9px;letter-spacing:1.4px;margin-top:auto;padding-top:22px}
+</style>
+</head>
+<body><main>
+<header><span>STARK INDUSTRIES</span><span class="status" id="status">INITIALISATION</span></header>
+<h1>J.A.R.V.I.S.</h1><div class="sub">PRIVATE LOCAL AI · BROWSER EDITION</div>
+<div class="core"><div class="arc"></div></div>
+<section class="card"><div class="label">ASSISTANT</div><div id="reply">Bonjour. Je prépare mon moteur IA local. Le premier chargement peut prendre plusieurs minutes et télécharger plusieurs centaines de Mo.</div></section>
+<section class="card"><div class="label">CONVERSATION</div><div class="controls"><button id="talk">🎙 PARLER</button><button id="stop">STOP</button></div>
+<form id="form"><input id="message" autocomplete="off" placeholder="Écrire à JARVIS…"><button id="send">↗</button></form>
+<div class="small" id="notice">Modèle local dans le navigateur : aucune clé API. La compatibilité et la vitesse dépendent de ton iPhone et de Safari. Pour charger le modèle, ouvre cette page via HTTPS (pas directement comme un fichier).</div></section>
+<footer>LOCAL MODEL · PRIVATE CHAT · EXPERIMENTAL</footer>
+</main>
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+const reply=document.getElementById('reply'),status=document.getElementById('status'),notice=document.getElementById('notice');
+const form=document.getElementById('form'),input=document.getElementById('message');
+let generator=null,busy=false,history=[{role:'system',content:'You are JARVIS, a helpful personal assistant inspired by a sophisticated British AI. Reply in the user’s language, usually French. Be calm, concise, capable and polite. You are a browser-based local prototype; never claim you can control the phone or access private device data.'}];
+env.allowLocalModels=false;env.useBrowserCache=true;
+async function init(){
+ try{status.textContent='LOADING AI';reply.textContent='Chargement du modèle IA local… Le premier téléchargement peut être volumineux. Gardez Safari ouvert.';
+ generator=await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct', {dtype:'q4',device:'wasm'});
+ status.textContent='AI READY';reply.textContent='Moteur prêt. Bonjour, je suis JARVIS. Comment puis-je vous aider ?';}
+ catch(e){status.textContent='MODEL ERROR';reply.textContent='Le modèle n’a pas pu démarrer dans ce navigateur. Essayez de rouvrir cette page en HTTPS, avec une connexion stable. Détail : '+(e?.message||e);notice.textContent='Échec de chargement possible : mémoire insuffisante, modèle non compatible ou restrictions du navigateur.'}
+}
+async function send(text){
+ if(!text.trim()||busy)return;busy=true;status.textContent='THINKING';history.push({role:'user',content:text});
+ reply.textContent='Je réfléchis…';
+ try{
+ const out=await generator(history,{max_new_tokens:160,temperature:.7,do_sample:true});
+ const answer=out[0].generated_text.at(-1).content;history.push({role:'assistant',content:answer});reply.textContent=answer;
+ speak(answer);status.textContent='AI READY';
+ }catch(e){reply.textContent='Erreur de génération : '+e.message;status.textContent='ERROR'}
+ busy=false;
+}
+function speak(text){if(!('speechSynthesis'in window))return;speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=.88;u.pitch=.82;let v=speechSynthesis.getVoices().find(x=>/en-GB/i.test(x.lang));if(v)u.voice=v;speechSynthesis.speak(u)}
+form.onsubmit=e=>{e.preventDefault();let t=input.value;input.value='';send(t)};
+document.getElementById('stop').onclick=()=>{speechSynthesis.cancel();status.textContent=generator?'AI READY':'STOPPED'};
+document.getElementById('talk').onclick=()=>{let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){reply.textContent='Dictée vocale non disponible ici. Utilisez le clavier et la dictée iPhone.';return}let r=new SR();r.lang='fr-FR';status.textContent='LISTENING';r.onresult=e=>send(e.results[0][0].transcript);r.onerror=()=>status.textContent='AI READY';r.start()};
+speechSynthesis.onvoiceschanged=()=>{};
+init();
+</script></body></html>
